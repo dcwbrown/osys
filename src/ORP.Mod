@@ -1319,7 +1319,7 @@ BEGIN Texts.OpenScanner(S, Texts.Par.text, Texts.Par.pos); Texts.Scan(S);
       END
     END
   ELSE
-    start := H.Ticks();  H.ProcessTimes(processstart, systemstart);
+    start := H.Ticks();  (*H.ProcessTimes(processstart, systemstart);*)
     WHILE S.class = Texts.Name DO
       NEW(T); Texts.Open(T, S.s);
       IF T.len > 0 THEN Option(S); ORS.Init(T, 0); Module(newSF)
@@ -1336,10 +1336,12 @@ BEGIN Texts.OpenScanner(S, Texts.Par.text, Texts.Par.pos); Texts.Scan(S);
     Texts.WriteString(W, " ms");
     Texts.WriteLn(W); Texts.Append(Texts.Log, W.buf);
     *)
-    H.ProcessTimes(processend, systemend);
+    (*H.ProcessTimes(processend, systemend);*)
     Texts.WriteString(W, "  elapsed ");  WriteTicks(H.Ticks() - start);
+    (*
     Texts.WriteString(W, ", process ");  WriteTicks(processend - processstart);
     Texts.WriteString(W, ", system ");   WriteTicks(systemend  - systemstart);
+    *)
     Texts.WriteLn(W); Texts.Append(Texts.Log, W.buf);
   END;
   Modules.Collect(0)  (* Trigger immediate garbage collection when ORP exits *)
