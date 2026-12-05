@@ -21,10 +21,11 @@ echo
 mv Link Link.ELF
 #
 echo
-echo ------------------------- Build LinuOberon system -------------------------
+echo ------------------------ Build Linux Oberon system ------------------------
 echo
 #
-./ORP.Compile FileDir.Mod/s Lin.Gui.Mod/s Input.Mod/s Display.Mod/s
+#./ORP.Compile FileDir.Mod/s Lin.Gui.Mod/s Input.Mod/s Display.Mod/s
+./ORP.Compile FileDir.Mod/s Wayland.Gui.Mod/s Input.Mod/s Display.Mod/s
 ./ORP.Compile Viewers.Mod/s Oberon.Mod/s MenuViewers.Mod/s
 ./ORP.Compile TextFrames.Mod/s Edit.Mod/s System.Mod/s
 cp -p ../Oberon.bmp .
