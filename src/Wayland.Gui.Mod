@@ -251,7 +251,7 @@ VAR
   len: INTEGER;
 BEGIN
   len := H.Length(str)+1;  (*including zero terminator*)
-  R32((len+3) DIV 4 * 4);
+  R32(len);
   WHILE i < len DO
     SYSTEM.GET(SYSTEM.ADR(str[i]), u32);  R32(u32);  INC(i, 4)
   END
