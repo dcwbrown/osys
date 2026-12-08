@@ -19,12 +19,12 @@ PCLink1.Run
 Hilbert.Draw  Sierpinski.Draw  Blink.Run  Stars.Open
 
 ORP.Compile
-  Lin.Host.Mod/s   Kernel.Mod/s  Files.Mod/s        Modules.Mod/s
-  Fonts.Mod/s      Texts.Mod/s   Link.Mod/s         ORS.Mod/s
-  ORB.Mod/s        X64.Mod/s     Listing.Mod/s      ORG.Mod/s   ORP.Mod/s
-  FileDir.Mod/s    Lin.Gui.Mod/s Input.Mod/s        Display.Mod/s
-  Viewers.Mod/s    Oberon.Mod/s  MenuViewers.Mod/s
-  TextFrames.Mod/s Edit.Mod/s    System.Mod/s ~
+  Lin.Host.Mod/s   Kernel.Mod/s      Files.Mod/s        Modules.Mod/s
+  Fonts.Mod/s      Texts.Mod/s       Link.Mod/s         ORS.Mod/s
+  ORB.Mod/s        X64.Mod/s         Listing.Mod/s      ORG.Mod/s   ORP.Mod/s
+  FileDir.Mod/s    Wayland.Gui.Mod/s Input.Mod/s        Display.Mod/s
+  Viewers.Mod/s    Oberon.Mod/s      MenuViewers.Mod/s
+  TextFrames.Mod/s Edit.Mod/s        System.Mod/s ~
 
 Link.ELF ORP.Compile Link.ELF Oberon ~
 

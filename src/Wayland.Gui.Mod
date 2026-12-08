@@ -480,9 +480,53 @@ PROCEDURE wfix(f: INTEGER);
 BEGIN wi(f DIV 256);  wc(".");  wir(f MOD 256 * 1000 DIV 256, 3, "0") END wfix;
 
 
+PROCEDURE HandleOutputEvent;
+VAR scale, flags, width, height, refresh: INTEGER;
+BEGIN
+  ws("WlOutput event");
+  IF    EventOp = 0 (*geometry*)     THEN ws(" geometry");     SkipEvent
+  ELSIF EventOp = 1 (*mode*)         THEN ws(" mode");
+                                          flags  := GetU32();  width   := GetU32();
+                                          height := GetU32();  refresh := GetU32();
+                                          ws(", flags ");    wi(flags);
+                                          ws(", width ");    wi(width);
+                                          ws(", height ");   wi(height);
+                                          ws(", refresh ");  wi(refresh);
+  ELSIF EventOp = 2 (*done*)         THEN ws(" done");         SkipEvent
+  ELSIF EventOp = 3 (*scale*)        THEN ws(" scale ");
+                                          scale := GetU32();  wi(scale)
+  ELSIF EventOp = 4 (*name*)         THEN ws(" name");         SkipEvent
+  ELSIF EventOp = 5 (*description*)  THEN ws(" description");  SkipEvent
+  ELSIF EventOp = 6 (*subpixel*)     THEN ws(" subpixel");     SkipEvent
+  ELSIF EventOp = 7 (*transform*)    THEN ws(" transform");    SkipEvent
+  ELSIF EventOp = 8 (*bitfieldmode*) THEN ws(" bitfieldmode"); SkipEvent
+  ELSE SkipEvent
+  END;
+  wsn(".");
+END HandleOutputEvent;
+
+
+PROCEDURE HandleSurfaceEvent;
+VAR output, scale, transform: INTEGER;
+BEGIN
+  ws("WlSurface event");
+  IF    EventOp = 0 (*enter*)                      THEN
+    ws(" enter, WlOutput ");  output := GetU32();  wi(output)
+  ELSIF EventOp = 1 (*leave*)                      THEN
+    ws(" leave, WlOutput ");  output := GetU32();  wi(output)
+  ELSIF EventOp = 2 (*preferred buffer scale*)     THEN
+    ws(" preferred buffer scale, factor ");  scale := GetU32();  wi(scale)
+  ELSIF EventOp = 3 (*preferred buffer transform*) THEN
+    ws(" preferred buffer transform ");  transform := GetU32();  wi(transform)
+  ELSE SkipEvent
+  END;
+  wsn(".");
+END HandleSurfaceEvent;
+
+
 PROCEDURE HandlePointerEvent;
 VAR
-  time, button, state, key: INTEGER;
+  time, button, state, key, serial, surface, x, y: INTEGER;
 BEGIN
   IF EventOp = 2(*motion*) THEN
 
@@ -511,6 +555,18 @@ BEGIN
     ws("button ");  wi(button);  ws(", state ");  wi(state);
     ws(", MouseKeys ");  wh(SYSTEM.VAL(INTEGER, MouseKeys));  wsn("H.");
     *)
+
+  ELSIF EventOp = 0(*enter*) THEN
+    serial := GetU32();  surface := GetU32();
+    x      := GetU32();  y       := GetU32();
+    wsn("Pointer enter");
+
+    RHeader(WlPointer, 0(*set cursor*));
+    R32(serial);  R32(0);  R32(0);  R32(0);  (*set null pointer surface*)
+
+  ELSIF EventOp = 1(*leave*) THEN
+    serial := GetU32();  surface := GetU32();
+    wsn("Pointer leave");
 
   ELSE SkipEvent
   END
@@ -546,10 +602,9 @@ BEGIN
   global := AllocId();
   RHeader(WlRegistry, 0);  (*0 = bind*)
   R32(namenum);  RString(name);  R32(version);  R32(global);
-(*
-  ws("Registered global ");  wi(global);
-  ws(": '");  ws(name);  ws("', version ");  wi(version);  wsn(".")
-*)
+  ws("Global '");  ws(name);  ws("', version ");  wi(version);
+  ws(", namenum ");  wi(namenum);
+  ws(", resistered as ");  wi(global);  wsn(".")
 END RegisterGlobal;
 
 
@@ -571,10 +626,15 @@ BEGIN
     IF    name = "wl_shm"        THEN RegisterGlobal(name, namenum, version, WlShm)
     ELSIF name = "xdg_wm_base"   THEN RegisterGlobal(name, namenum, version, XdgWmBase)
     ELSIF name = "wl_compositor" THEN RegisterGlobal(name, namenum, version, WlCompositor)
-  (*ELSIF name = "wl_output"     THEN RegisterGlobal(name, namenum, version, WlOutput)*)
+    ELSIF name = "wl_output"     THEN RegisterGlobal(name, namenum, version, WlOutput)
     ELSIF name = "wl_seat"       THEN RegisterGlobal(name, namenum, version, WlSeat);
-    ELSE ws("Unregistered global '");  ws(name);  wsn("'.")
+    ELSE ws("Global '");  ws(name);  wsn("' not registered.")
     END
+
+  ELSIF (EventId = WlRegistry)  &  (EventOp = 1) THEN  (*remove global*)
+
+    namenum := GetU32();
+    ws("Remove global ");  wi(namenum);  wsn(".");
 
   ELSIF (EventId = Display)  &  (EventOp = 0) THEN  (*error*)
 
@@ -620,6 +680,8 @@ BEGIN
 
   ELSIF EventId = WlKeyboard THEN HandleKeyboardEvent
   ELSIF EventId = WlPointer  THEN HandlePointerEvent
+  ELSIF EventId = WlOutput   THEN HandleOutputEvent
+  ELSIF EventId = WlSurface  THEN HandleSurfaceEvent
 
   ELSIF (EventId = Display)      &  (EventOp = 1(*delete id*)) THEN SkipEvent
   ELSIF (EventId = WlShm)        &  (EventOp = 0(*format*))    THEN SkipEvent
@@ -816,7 +878,7 @@ PROCEDURE MoveWindow*;
 BEGIN
   RHeader(XdgToplevel, 5 (*move*));  R32(WlSeat);  R32(Serial);
   MouseKeys := {}
-END Move;
+END MoveWindow;
 
 
 (* ----------------------------- Initialization ----------------------------- *)
