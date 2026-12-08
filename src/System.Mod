@@ -374,12 +374,7 @@ BEGIN
       IF M.id = Oberon.track THEN
         IF    M.keys = {}  THEN Oberon.DrawMouseArrow(M.X, M.Y)
         ELSIF M.keys = {1} THEN MenuViewers.Handle(V, M)
-        ELSIF M.keys = {2} THEN REPEAT
-                                  Gui.GetScreenMousePos(sx, sy);
-                                  Gui.PositionWindow(sx - M.X, sy - (Display.Height - 1 - M.Y));
-                                  Gui.WaitMsgOrTime(100);  (* Be nice with CPU *)
-                                  Input.Mouse(keys, x, y)
-                                UNTIL keys = {}
+        ELSIF M.keys = {2} THEN Gui.MoveWindow
         END
       END
   | Viewers.ViewerMsg: MenuViewers.Handle(V, M)

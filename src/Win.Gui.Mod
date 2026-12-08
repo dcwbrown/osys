@@ -649,24 +649,33 @@ BEGIN ASSERT(KeyReady());
   KeyFull := FALSE
 END GetKey;
 
-PROCEDURE Mouse*(): INTEGER;
-BEGIN ProcessAllPendingEvents;
-RETURN MouseState END Mouse;
 
-PROCEDURE PositionWindow*(x, y: INTEGER);
-BEGIN H.MoveWindow(Window.hwnd, x, y, Window.ncwidth, Window.ncheight, 0)
-END PositionWindow;
+PROCEDURE Mouse*(): INTEGER;
+BEGIN ProcessAllPendingEvents;  RETURN MouseState END Mouse;
+
 
 PROCEDURE Minimise*;
 BEGIN H.ShowWindow(Window.hwnd, 6) (* SW_MINIMIZE *)
 END Minimise;
 
-PROCEDURE GetScreenMousePos*(VAR x, y: INTEGER);
-VAR curpos: RECORD- x, y: SYSTEM.INT32 END;
+PROCEDURE MoveWindow*;
+VAR
+  curpos:     RECORD- x, y: SYSTEM.INT32 END;
+  mousestate: INTEGER;
+  mx, my:     INTEGER;
 BEGIN
-  H.GetCursorPos(SYSTEM.ADR(curpos));
-  x := curpos.x;  y :=curpos.y
-END GetScreenMousePos;
+  mousestate := Mouse();
+  mx := mousestate MOD 1000H;            (*from left*)
+  my := mousestate DIV 1000H MOD 1000H;  (*from bottom*)
+  REPEAT
+    H.GetCursorPos(SYSTEM.ADR(curpos));
+    H.MoveWindow(Window.hwnd,
+                 curpos.x - mx,  curpos.y - (Height - 1 - my),
+                 Window.ncwidth,  Window.ncheight,  0);
+    WaitMsgOrTime(100);  (* Be nice with CPU *)
+  UNTIL (Mouse() DIV 1000000H MOD 8) = 0
+END MoveWindow;
+
 
 (* ------------------------- Display initialisation ------------------------- *)
 
@@ -676,7 +685,10 @@ BEGIN
   Dirtybottom := Height;  Dirtytop   := 0;
   Tracking    := FALSE;
   Shutdown    := FALSE;
+  (*
   ASSERT(H.SetProcessDpiAwarenessContext(-3) # 0);  (* DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE *)
+  *)
+  ASSERT(H.SetProcessDpiAwarenessContext(-1) # 0);  (* DPI_AWARENESS_CONTEXT_UNAWARE *)
   VKtoScn := SYSTEM.ADR($
     00 00 00 00 00 00 00 00  66 09 00 00 00 5A 00 00
     12 14 11 00 58 00 00 00  00 00 00 76 00 00 00 00
@@ -694,5 +706,6 @@ BEGIN
     00 00 00 00 00 00 00 00  00 00 00 54 61 5B 0E 5D
     00 00 00 00 00 00 00 00  00 00 00 00 00 00 00 00
     00 00 00 00 00 00 00 00  00 00 00 00 00 00 00 00$);
-  CreateWindow(512, 64, Width, Height);
+  (*CreateWindow(512, 64, Width, Height);*)
+  CreateWindow(0, 0, Width, Height);
 END Gui.

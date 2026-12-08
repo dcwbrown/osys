@@ -51,6 +51,7 @@ VAR
   FrameCallback: INTEGER;
 
   (*Wayland state*)
+  Serial:            INTEGER;  (*input event serial for move*)
   SurfaceConfigured: BOOLEAN;
   FrameRequested:    BOOLEAN;
   CloseRequested:    BOOLEAN;
@@ -258,7 +259,6 @@ BEGIN
 END RString;
 
 
-(*
 PROCEDURE wid(id: INTEGER);
 BEGIN
   IF    id = Display       THEN ws("Display")
@@ -278,7 +278,7 @@ BEGIN
   ELSIF id = FrameCallback THEN ws("FrameCallback")
   END
 END wid;
-*)
+
 
 PROCEDURE RHeader(id, opcode: INTEGER);
 BEGIN
@@ -472,7 +472,7 @@ BEGIN ReceiveOut := EventOut + EventSize END SkipEvent;
 
 PROCEDURE UnhandledEvent;
 BEGIN
-  ws("Unhandled event id ");  wi(EventId);  ws(", opcode ");  wi(EventOp);  wsn(".");
+  ws("Unhandled event id ");  wid(EventId);  ws(", opcode ");  wi(EventOp);  wsn(".");
   SkipEvent
 END UnhandledEvent;
 
@@ -482,7 +482,7 @@ BEGIN wi(f DIV 256);  wc(".");  wir(f MOD 256 * 1000 DIV 256, 3, "0") END wfix;
 
 PROCEDURE HandlePointerEvent;
 VAR
-  time, serial, button, state, key: INTEGER;
+  time, button, state, key: INTEGER;
 BEGIN
   IF EventOp = 2(*motion*) THEN
 
@@ -496,7 +496,7 @@ BEGIN
 
   ELSIF EventOp = 3(*button*) THEN
 
-    serial := GetU32();  time  := GetU32();
+    Serial := GetU32();  time  := GetU32();
     button := GetU32();  state := GetU32();
     key := 0;
     IF    button = 273 THEN key := 0  (*right*)
@@ -525,13 +525,10 @@ BEGIN IF ~KeyFull THEN
 END END AddKey;
 
 PROCEDURE HandleKeyboardEvent;
-VAR serial, time, key, state: INTEGER;  scancode: BYTE;
+VAR time, key, state: INTEGER;  scancode: BYTE;
 BEGIN
   IF EventOp = 3(*key*) THEN
-    serial := GetU32();  time := GetU32();  key := GetU32();  state := GetU32();
-
-    IF key = 1 THEN H.Exit END;  (*Esc key - quick exit for debuging*)
-
+    Serial := GetU32();  time := GetU32();  key := GetU32();  state := GetU32();
     IF key < 128 THEN
       SYSTEM.GET(KCtoScan + key, scancode);
       IF scancode # 0 THEN
@@ -576,7 +573,7 @@ BEGIN
     ELSIF name = "wl_compositor" THEN RegisterGlobal(name, namenum, version, WlCompositor)
   (*ELSIF name = "wl_output"     THEN RegisterGlobal(name, namenum, version, WlOutput)*)
     ELSIF name = "wl_seat"       THEN RegisterGlobal(name, namenum, version, WlSeat);
-  (*ELSE ws("Unregistered global '");  ws(name);  wsn("'.")*)
+    ELSE ws("Unregistered global '");  ws(name);  wsn("'.")
     END
 
   ELSIF (EventId = Display)  &  (EventOp = 0) THEN  (*error*)
@@ -618,6 +615,8 @@ BEGIN
   ELSIF (EventId = XdgWmBase)  &  (EventOp = 0(*ping*)) THEN
 
     RHeader(XdgWmBase, 3(*pong*));  R32(GetU32());
+
+  ELSIF (EventId = XdgToplevel)  &  (EventOp = 1) THEN Shutdown := TRUE
 
   ELSIF EventId = WlKeyboard THEN HandleKeyboardEvent
   ELSIF EventId = WlPointer  THEN HandlePointerEvent
@@ -810,17 +809,14 @@ RETURN res END Mouse;
 
 (* -------------------------- Desktop interaction --------------------------- *)
 
-PROCEDURE PositionWindow*(x, y: INTEGER);
-BEGIN
-END PositionWindow;
-
-PROCEDURE GetScreenMousePos*(VAR x, y: INTEGER);
-BEGIN (*x := ScreenMouseX;  y := ScreenMouseY *)
-  x := 0;  y := 0;
-END GetScreenMousePos;
-
 PROCEDURE Minimise*;
-BEGIN (*Not yet implemented*) END Minimise;
+BEGIN RHeader(XdgToplevel, 13 (*setminimized*)) END Minimise;
+
+PROCEDURE MoveWindow*;
+BEGIN
+  RHeader(XdgToplevel, 5 (*move*));  R32(WlSeat);  R32(Serial);
+  MouseKeys := {}
+END Move;
 
 
 (* ----------------------------- Initialization ----------------------------- *)
@@ -914,4 +910,6 @@ BEGIN
   RHeader(WlSurface, 3(*frame*));  R32(FrameCallback);
   RHeader(WlSurface, 6);  (*6 = commit*)
   WHILE ~FrameRequested DO NextWaylandEvent;  HandleWaylandEvent END;
+
+  RHeader(XdgToplevel, 2 (*set title*));  RString("Oberon");
 END Gui.
