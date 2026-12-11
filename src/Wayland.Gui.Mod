@@ -24,11 +24,11 @@ VAR
 
   ReceiveBuffer: ARRAY ReceiveBufferLength OF BYTE;
   ReceiveLen:    INTEGER;  (*extent of data loaded in receive buffer*)
+  ReceiveOut:    INTEGER;  (*offset of next data to read from event*)
   EventOut:      INTEGER;  (*offset of start of current event in receive buffer*)
   EventId:       INTEGER;  (*current Event header content*)
   EventOp:       INTEGER;
   EventSize:     INTEGER;
-  ReceiveOut:    INTEGER;  (*offset of next data to read from event*)
 
   ShmFd:         INTEGER;  (*shared memory*)
   ShmPoolData:   INTEGER;
@@ -52,9 +52,9 @@ VAR
 
   (*Wayland state*)
   Serial:            INTEGER;  (*input event serial for move*)
+  Shutdown*:         BOOLEAN;
   SurfaceConfigured: BOOLEAN;
   FrameRequested:    BOOLEAN;
-  CloseRequested:    BOOLEAN;
 
   (*Oberon state*)
   MouseX:       INTEGER;
@@ -70,7 +70,6 @@ VAR
   Dirtybottom:  INTEGER;  (* aka y      -  y increases from bottom to top *)
   Dirtytop:     INTEGER;  (* aka y + h  -  y increases from bottom to top *)
 
-  Shutdown*:    BOOLEAN;
 
   Bits:         ARRAY Width * Height DIV 8 OF BYTE;
 
@@ -112,6 +111,17 @@ PROCEDURE wir(i, w: INTEGER; c: CHAR); BEGIN H.wir(i, w, c)  END wir;
 PROCEDURE wh (i: INTEGER);             BEGIN H.wh(i)         END wh;
 PROCEDURE whr(i, w: INTEGER; c: CHAR); BEGIN H.whr(i, w, c)  END whr;
 PROCEDURE Fail(msg: ARRAY OF CHAR);    BEGIN H.Trap(0, msg)  END Fail;
+
+PROCEDURE dumpmem(adr, len: INTEGER);
+VAR i: INTEGER; b: BYTE;
+BEGIN
+  WHILE i < len DO
+    SYSTEM.GET(adr+i, b);
+    whr(b,2,"0");
+    IF (i MOD 4 = 3)  &  (i < len-1) THEN wc(" ") END;
+    INC(i)
+  END
+END dumpmem;
 
 
 (* ---------------------- Environment variable access ----------------------- *)
@@ -184,11 +194,201 @@ BEGIN
 END Connect;
 
 
+(* ---------------------------- Buffer debugging ---------------------------- *)
+
+PROCEDURE wid(id: INTEGER);
+BEGIN
+  IF    id = Display       THEN ws("Display")
+  ELSIF id = WlRegistry    THEN ws("WlRegistry")
+  ELSIF id = WlShm         THEN ws("WlShm")
+  ELSIF id = WlShmPool     THEN ws("WlShmPool")
+  ELSIF id = WlBuffer      THEN ws("WlBuffer")
+  ELSIF id = XdgWmBase     THEN ws("XdgWmBase")
+  ELSIF id = XdgToplevel   THEN ws("XdgToplevel")
+  ELSIF id = XdgSurface    THEN ws("XdgSurface")
+  ELSIF id = WlSurface     THEN ws("WlSurface")
+  ELSIF id = WlCompositor  THEN ws("WlCompositor")
+  ELSIF id = WlSeat        THEN ws("WlSeat")
+  ELSIF id = WlOutput      THEN ws("WlOutput")
+  ELSIF id = WlPointer     THEN ws("WlPointer")
+  ELSIF id = WlKeyboard    THEN ws("WlKeyboard")
+  ELSIF id = FrameCallback THEN ws("FrameCallback")
+  ELSE ws("?");  wi(id);  ws("?");
+  END
+END wid;
+
+PROCEDURE wsat(adr, len: INTEGER);
+VAR ch: CHAR;
+BEGIN
+  WHILE len > 0 DO SYSTEM.GET(adr, ch);  wc(ch);  INC(adr);  DEC(len) END
+END wsat;
+
+PROCEDURE warr(adr, len: INTEGER);
+VAR by: BYTE;
+BEGIN
+  WHILE len > 0 DO
+    SYSTEM.GET(adr, by);
+    whr(by,2,"0");
+    INC(adr);  DEC(len);
+    IF len > 0 THEN ws(" ") END
+  END
+END warr;
+
+PROCEDURE wfix(f: INTEGER);
+BEGIN wi(f DIV 256);  wc(".");  wir(f MOD 256 * 1000 DIV 256, 3, "0") END wfix;
+
+PROCEDURE wfmt(fmt: ARRAY OF CHAR;  adr, size: INTEGER);
+VAR i, l, lim: INTEGER;  u: SYSTEM.CARD32;
+BEGIN
+  ws("(");
+  i := 0;  l := H.Length(fmt);  lim := adr+size;
+  WHILE i < l DO
+    SYSTEM.GET(adr, u);
+    IF    fmt[i] = "h" THEN wh(u);    ws("H");  INC(adr,4)
+    ELSIF fmt[i] = "i" THEN wi(u);    INC(adr,4)
+    ELSIF fmt[i] = "f" THEN wfix(u);  INC(adr,4)
+    ELSIF fmt[i] = "s" THEN
+      ws("'");  wsat(adr+4, u);  ws("'");
+      INC(adr, (u+7) DIV 4 * 4)
+    ELSIF fmt[i] = "a" THEN
+      ws("[");  warr(adr+4, u);  ws("]");
+      INC(adr, (u+7) DIV 4 * 4)
+    ELSE wc(fmt[i])
+    END;
+    INC(i);
+    IF i < l THEN ws(", ") END
+  END;
+  ws(")");
+  IF adr # lim THEN ws(" ** adr # lim **") END;
+END wfmt;
+
+PROCEDURE wreq(id, op, adr, size: INTEGER);
+VAR fmt: ARRAY 20 OF CHAR;
+BEGIN
+  fmt := "";
+  wid(id);  ws(".");
+  IF    (id = Display)      & (op = 1) THEN ws("Attach");        fmt := "i"
+  ELSIF (id = WlRegistry)   & (op = 0) THEN ws("Bind");          fmt := "isii"
+  ELSIF (id = WlCompositor) & (op = 0) THEN ws("CreateSurface"); fmt := "i"
+  ELSIF (id = WlSurface)    & (op = 1) THEN ws("Attach");        fmt := "iii"
+  ELSIF (id = WlSurface)    & (op = 3) THEN ws("Frame");         fmt := "i"
+  ELSIF (id = WlSurface)    & (op = 6) THEN ws("Commit");        fmt := ""
+  ELSIF (id = WlSurface)    & (op = 9) THEN ws("DamageBuffer");  fmt := "iiii"
+  ELSIF (id = XdgWmBase)    & (op = 2) THEN ws("GetSurface");    fmt := "ii"
+  ELSIF (id = XdgSurface)   & (op = 1) THEN ws("GetToplevel");   fmt := "i"
+  ELSIF (id = WlSeat)       & (op = 0) THEN ws("GetPointer");    fmt := "i"
+  ELSIF (id = WlSeat)       & (op = 1) THEN ws("GetKeyboard");   fmt := "i"
+  ELSIF (id = XdgSurface)   & (op = 4) THEN ws("AckConfigure");  fmt := "i"
+  ELSIF (id = WlShmPool)    & (op = 0) THEN ws("CreateBuffer");  fmt := "iiiiih"
+  ELSIF (id = WlPointer)    & (op = 0) THEN ws("SetCursor");     fmt := "iiii"
+  ELSIF (id = XdgWmBase)    & (op = 3) THEN ws("Pong");          fmt := "i"
+  ELSIF (id = XdgToplevel)  & (op = 2) THEN ws("SetTitle");      fmt := "s"
+  ELSE wi(op)
+  END;
+  IF fmt # "" THEN wfmt(fmt, adr, size) END;
+END wreq;
+
+PROCEDURE wevt(id, op, adr, size: INTEGER);
+VAR fmt: ARRAY 20 OF CHAR;
+BEGIN
+  fmt := "";
+  wid(id);  ws(".");
+  IF    (id = Display)       & (op = 0) THEN ws("Error");          fmt := "iis"
+  ELSIF (id = Display)       & (op = 1) THEN ws("DeleteId");       fmt := "i"
+  ELSIF (id = FrameCallback) & (op = 0) THEN ws("Callback");       fmt := "i"
+  ELSIF (id = WlKeyboard)    & (op = 0) THEN ws("Keymap");         fmt := "ii"
+  ELSIF (id = WlKeyboard)    & (op = 1) THEN ws("Enter");          fmt := "iia"
+  ELSIF (id = WlKeyboard)    & (op = 2) THEN ws("Leave");          fmt := "ii"
+  ELSIF (id = WlKeyboard)    & (op = 3) THEN ws("Key");            fmt := "iiii"
+  ELSIF (id = WlKeyboard)    & (op = 4) THEN ws("Modifiers");      fmt := "iiiii"
+  ELSIF (id = WlKeyboard)    & (op = 5) THEN ws("RepeatInfo");     fmt := "ii"
+  ELSIF (id = WlOutput)      & (op = 0) THEN ws("Geometry");       fmt := "iiiiissi"
+  ELSIF (id = WlOutput)      & (op = 1) THEN ws("Mode");           fmt := "iiii"
+  ELSIF (id = WlOutput)      & (op = 2) THEN ws("Done");           fmt := ""
+  ELSIF (id = WlOutput)      & (op = 3) THEN ws("Scale");          fmt := "i"
+  ELSIF (id = WlPointer)     & (op = 0) THEN ws("Enter");          fmt := "iiii"
+  ELSIF (id = WlPointer)     & (op = 1) THEN ws("Leave");          fmt := "ii"
+  ELSIF (id = WlPointer)     & (op = 2) THEN ws("Motion");         fmt := "iff"
+  ELSIF (id = WlPointer)     & (op = 3) THEN ws("Button");         fmt := "iiii"
+  ELSIF (id = WlPointer)     & (op = 4) THEN ws("Axis");           fmt := "iif"
+  ELSIF (id = WlPointer)     & (op = 5) THEN ws("Frame");          fmt := ""
+  ELSIF (id = WlPointer)     & (op = 6) THEN ws("AxisSource");     fmt := "i"
+  ELSIF (id = WlPointer)     & (op = 7) THEN ws("AxisStop");       fmt := "ii"
+  ELSIF (id = WlPointer)     & (op = 8) THEN ws("AxisDiscrete");   fmt := "ii"
+  ELSIF (id = WlRegistry)    & (op = 1) THEN ws("RemoveGlobal");   fmt := "i"
+  ELSIF (id = WlSeat)        & (op = 0) THEN ws("Capabilities");   fmt := "hH"
+  ELSIF (id = WlSeat)        & (op = 1) THEN ws("Name");           fmt := "s"
+  ELSIF (id = WlShm)         & (op = 0) THEN ws("Format");         fmt := "i"
+  ELSIF (id = WlSurface)     & (op = 0) THEN ws("Enter");          fmt := "i"
+  ELSIF (id = XdgSurface)    & (op = 0) THEN ws("Configure");      fmt := "i"
+  ELSIF (id = XdgToplevel)   & (op = 0) THEN ws("Configure");      fmt := "iia"
+  ELSIF (id = XdgToplevel)   & (op = 1) THEN ws("Close");          fmt := ""
+  ELSIF (id = XdgWmBase)     & (op = 0) THEN ws("Ping");           fmt := "i"
+  ELSIF (id = WlRegistry)    & (op = 0) THEN ws("RegisterGlobal"); fmt := "isi"
+  ELSE wi(op)
+  END;
+  IF fmt # "" THEN wfmt(fmt, adr, size) END;
+END wevt;
+
+
+PROCEDURE DumpBuffer(buf:         ARRAY OF BYTE;
+                     offset, len: INTEGER;
+                     label:       ARRAY OF CHAR;
+                     wbid:        PROCEDURE(id, op, adr, size: INTEGER));
+VAR
+  off, lim, rql, adr: INTEGER;
+  id:                 SYSTEM.CARD32;
+  op, size:           SYSTEM.CARD16;
+BEGIN
+  lim := offset + len;
+  off := offset;
+  WHILE off < lim DO
+    ws(label);  ws("[");  wir(off, 3, " ");  ws("] l");
+    rql  := lim - offset;
+    size := rql;
+    IF rql < 4 THEN
+      wir(rql,2,"0");  wsn(": ?.? content missing.")
+    ELSE
+      adr := SYSTEM.ADR(buf[off]);
+      SYSTEM.GET(adr, id);
+      IF rql < 6 THEN
+        wir(rql,2,"0");  ws(": ");  wid(id);  wsn(".? content missing.")
+      ELSE
+        SYSTEM.GET(adr+4, op);
+        IF rql < 8 THEN
+          wir(rql,2,"0");  ws(": ");  wbid(id, op, adr+8, rql-8);  wsn(" content missing.");
+        ELSE
+          SYSTEM.GET(adr+6, size);
+          IF rql < size THEN
+            wir(rql,2,"0");  ws(": ");  wbid(id, op, adr+8, rql-8);  wsn(" content clipped.");
+          ELSE
+            wir(size,2,"0");  ws(": ");  wbid(id, op, adr+8, size-8);  wsn(".");
+          END
+        END
+      END
+    END;
+    INC(off, size)
+  END
+END DumpBuffer;
+
+PROCEDURE DumpRequestBuffer(buf: ARRAY OF BYTE; offset, len: INTEGER);
+BEGIN
+  ws(">> Sending request buffer: offset ");  wi(offset);  ws(", len ");  wi(len);  wsn(".");
+  DumpBuffer(buf, offset, len, ">> ", wreq);
+END DumpRequestBuffer;
+
+PROCEDURE DumpEventBuffer(buf: ARRAY OF BYTE; offset, len: INTEGER);
+BEGIN
+  ws("<< Received event buffer: offset ");  wi(offset);  ws(", len ");  wi(len);  wsn(".");
+  DumpBuffer(buf, offset, len, "<< ", wevt);
+END DumpEventBuffer;
+
+
 (* ------------------------ Buffered request sending ------------------------ *)
 
 PROCEDURE SendUnbuffered(buf: ARRAY OF BYTE; offset, len: INTEGER);
 VAR rv: INTEGER;
-BEGIN  ASSERT(offset + len <= LEN(buf));
+BEGIN  ASSERT(offset + len <= LEN(buf));  DumpRequestBuffer(buf, offset, len);
   IF len > 0 THEN
     rv := syswrite(Socket, SYSTEM.ADR(buf) + offset, len);
     IF    rv < 0       THEN H.Trap(-1, "Write to Wayland server failed.")
@@ -199,11 +399,24 @@ END SendUnbuffered;
 
 
 PROCEDURE SetHeaderSize;
-VAR size: SYSTEM.CARD16;
+CONST logrequests = TRUE;
+VAR size: SYSTEM.CARD16;  id: SYSTEM.CARD32;  op: SYSTEM.CARD16;
 BEGIN
   IF SendOut > SendHeader THEN
     size := SendOut - SendHeader;
     SYSTEM.PUT(SYSTEM.ADR(SendBuffer[SendHeader]) + 6, size);
+
+    IF logrequests THEN
+      SYSTEM.GET(SYSTEM.ADR(SendBuffer[SendHeader]),   id);
+      SYSTEM.GET(SYSTEM.ADR(SendBuffer[SendHeader+4]), op);
+      ws("* req[");  wi(SendHeader);  ws("] ");  wid(id);  ws(" ");  wi(op);
+      (*
+      IF size > 8 THEN
+        ws(": ");  dumpmem(SYSTEM.ADR(SendBuffer[SendHeader+8]), size-8)
+      END;
+      *)
+      wsn(".")
+    END
   END;
   SendHeader := SendOut
 END SetHeaderSize;
@@ -257,27 +470,6 @@ BEGIN
     SYSTEM.GET(SYSTEM.ADR(str[i]), u32);  R32(u32);  INC(i, 4)
   END
 END RString;
-
-
-PROCEDURE wid(id: INTEGER);
-BEGIN
-  IF    id = Display       THEN ws("Display")
-  ELSIF id = WlRegistry    THEN ws("WlRegistry")
-  ELSIF id = WlShm         THEN ws("WlShm")
-  ELSIF id = WlShmPool     THEN ws("WlShmPool")
-  ELSIF id = WlBuffer      THEN ws("WlBuffer")
-  ELSIF id = XdgWmBase     THEN ws("XdgWmBase")
-  ELSIF id = XdgToplevel   THEN ws("XdgToplevel")
-  ELSIF id = XdgSurface    THEN ws("XdgSurface")
-  ELSIF id = WlSurface     THEN ws("WlSurface")
-  ELSIF id = WlCompositor  THEN ws("WlCompositor")
-  ELSIF id = WlSeat        THEN ws("WlSeat")
-  ELSIF id = WlOutput      THEN ws("WlOutput")
-  ELSIF id = WlPointer     THEN ws("WlPointer")
-  ELSIF id = WlKeyboard    THEN ws("WlKeyboard")
-  ELSIF id = FrameCallback THEN ws("FrameCallback")
-  END
-END wid;
 
 
 PROCEDURE RHeader(id, opcode: INTEGER);
@@ -350,6 +542,8 @@ BEGIN
     INC(ReceiveLen, rv)
   END;
 
+  DumpEventBuffer(ReceiveBuffer, 0, ReceiveLen);
+
   IF ReceiveLen < 8 THEN Fail("Read incomplete header from Wayland socket.") END;
 
   EventOut   := 0;
@@ -358,7 +552,7 @@ BEGIN
   EventOp    := GetU16();
   EventSize  := GetU16();
 
-  IF EventSize > ReceiveLen THEN Fail("Read incomplete eventr from Wayland socket.") END;
+  IF EventSize > ReceiveLen THEN Fail("Read incomplete event from Wayland socket.") END;
 END LoadReceiveBuffer;
 
 
@@ -382,11 +576,16 @@ BEGIN
     IF EventOut + EventSize > ReceiveLen THEN LoadReceiveBuffer END
   END;
 
-  (*
   IF EventId = FrameCallback THEN wsn("* evt frame callback *")
-  ELSE ws("* evt ");  wid(EventId);  ws(" ");  wi(EventOp);  wsn(" *");
+  ELSE
+    ws("* evt ");  wid(EventId);  ws(" ");  wi(EventOp);
+    (*
+    IF EventSize > 8 THEN
+      ws(": ");  dumpmem(SYSTEM.ADR(ReceiveBuffer[EventOut+8]), EventSize-8)
+    END;
+    *)
+    wsn(".");
   END
-  *)
 END NextWaylandEvent;
 
 
@@ -476,9 +675,6 @@ BEGIN
   SkipEvent
 END UnhandledEvent;
 
-PROCEDURE wfix(f: INTEGER);
-BEGIN wi(f DIV 256);  wc(".");  wir(f MOD 256 * 1000 DIV 256, 3, "0") END wfix;
-
 
 PROCEDURE HandleOutputEvent;
 VAR scale, flags, width, height, refresh: INTEGER;
@@ -553,7 +749,7 @@ BEGIN
 
     (*
     ws("button ");  wi(button);  ws(", state ");  wi(state);
-    ws(", MouseKeys ");  wh(SYSTEM.VAL(INTEGER, MouseKeys));  wsn("H.");
+    ws(", MouseKeys ");  wh(SYSTEM.VAL(INTEkjlkGER, MouseKeys));  wsn("H.");
     *)
 
   ELSIF EventOp = 0(*enter*) THEN
@@ -563,6 +759,7 @@ BEGIN
 
     RHeader(WlPointer, 0(*set cursor*));
     R32(serial);  R32(0);  R32(0);  R32(0);  (*set null pointer surface*)
+    SetHeaderSize;
 
   ELSIF EventOp = 1(*leave*) THEN
     serial := GetU32();  surface := GetU32();
@@ -602,9 +799,9 @@ BEGIN
   global := AllocId();
   RHeader(WlRegistry, 0);  (*0 = bind*)
   R32(namenum);  RString(name);  R32(version);  R32(global);
-  ws("Global '");  ws(name);  ws("', version ");  wi(version);
-  ws(", namenum ");  wi(namenum);
-  ws(", resistered as ");  wi(global);  wsn(".")
+  SetHeaderSize;
+  ws("reg   ");  wi(namenum);  ws(":");  ws(name);
+  ws("@");  wi(version);  ws(", as ");  wi(global);  wsn(".")
 END RegisterGlobal;
 
 
@@ -628,7 +825,10 @@ BEGIN
     ELSIF name = "wl_compositor" THEN RegisterGlobal(name, namenum, version, WlCompositor)
     ELSIF name = "wl_output"     THEN RegisterGlobal(name, namenum, version, WlOutput)
     ELSIF name = "wl_seat"       THEN RegisterGlobal(name, namenum, version, WlSeat);
-    ELSE ws("Global '");  ws(name);  wsn("' not registered.")
+    ELSE  ws("unreg ");  wi(namenum);  ws(":");  ws(name);
+    ws("@");  wi(version);  wsn(".")
+
+
     END
 
   ELSIF (EventId = WlRegistry)  &  (EventOp = 1) THEN  (*remove global*)
@@ -648,13 +848,13 @@ BEGIN
 
     IF 0 IN capabilities THEN  (*pointer*)
       WlPointer := AllocId();
-      RHeader(WlSeat, 0(*getpointer*));  R32(WlPointer);
+      RHeader(WlSeat, 0(*getpointer*));  R32(WlPointer);  SetHeaderSize;
     (*ws("Registered global ");  wi(WlPointer);  wsn(" as WlPointer.");*)
     END;
 
     IF 1 IN capabilities THEN  (*keyboard*)
       WlKeyboard := AllocId();
-      RHeader(WlSeat, 1(*getkeyboard*));  R32(WlKeyboard);
+      RHeader(WlSeat, 1(*getkeyboard*));  R32(WlKeyboard);  SetHeaderSize;
     (*ws("Registered global ");  wi(WlKeyboard);  wsn(" as WlKeyboard.");*)
     END;
 
@@ -664,7 +864,7 @@ BEGIN
   ELSIF (EventId = XdgSurface)  &  (EventOp = 0(*configure surface*)) THEN
 
     config := GetU32();
-    RHeader(XdgSurface, 4(*ack configure*));  R32(config);
+    RHeader(XdgSurface, 4(*ack configure*));  R32(config);  SetHeaderSize;
     SurfaceConfigured := TRUE;
 
   ELSIF EventId = FrameCallback THEN
@@ -674,7 +874,7 @@ BEGIN
 
   ELSIF (EventId = XdgWmBase)  &  (EventOp = 0(*ping*)) THEN
 
-    RHeader(XdgWmBase, 3(*pong*));  R32(GetU32());
+    RHeader(XdgWmBase, 3(*pong*));  R32(GetU32());  SetHeaderSize;
 
   ELSIF (EventId = XdgToplevel)  &  (EventOp = 1) THEN Shutdown := TRUE
 
@@ -783,12 +983,13 @@ VAR y: INTEGER;
 BEGIN
   ASSERT(Dirtybottom < Dirtytop);
   ASSERT(FrameRequested);
-  RHeader(WlSurface, 1(*attach*));  R32(WlBuffer);  R32(0);  R32(0);
+  RHeader(WlSurface, 1(*attach*));  R32(WlBuffer);  R32(0);  R32(0);  SetHeaderSize;
   FOR y := Dirtybottom TO Dirtytop - 1 DO PaintRow(y) END;
   RHeader(WlSurface, 9);  (*9 = damage buffer*)
   R32(0);  R32(Height - Dirtytop);  R32(Width);  R32(Dirtytop - Dirtybottom);
-  RHeader(WlSurface, 3(*frame*));  R32(FrameCallback);
-  RHeader(WlSurface, 6);   (*commit*)
+  SetHeaderSize;
+  RHeader(WlSurface, 3(*frame*));  R32(FrameCallback);  SetHeaderSize;
+  RHeader(WlSurface, 6);   (*commit*)  SetHeaderSize;
   Dirtybottom := Height;  Dirtytop := 0;  FrameRequested := FALSE;
 END PaintWindow;
 
@@ -872,11 +1073,11 @@ RETURN res END Mouse;
 (* -------------------------- Desktop interaction --------------------------- *)
 
 PROCEDURE Minimise*;
-BEGIN RHeader(XdgToplevel, 13 (*setminimized*)) END Minimise;
+BEGIN RHeader(XdgToplevel, 13 (*setminimized*));  SetHeaderSize END Minimise;
 
 PROCEDURE MoveWindow*;
 BEGIN
-  RHeader(XdgToplevel, 5 (*move*));  R32(WlSeat);  R32(Serial);
+  RHeader(XdgToplevel, 5 (*move*));  R32(WlSeat);  R32(Serial);  SetHeaderSize;
   MouseKeys := {}
 END MoveWindow;
 
@@ -901,51 +1102,69 @@ BEGIN
     00 00 00 00 00 00 00 00  00 00 00 00 00 00 00 00
     00 00 00 00 00 00 00 00  00 00 00 00 00 00 00 00$);
 
-  SendOut  := 0;  SendHeader := 0;  ReceiveLen := 0;  ReceiveOut := 0;
-  EventOut := 0;  EventId    := 0;  EventOp    := 0;  EventSize  := 0;
-  Display  := 1;  LatestId   := 1;
-  MouseX   := 0;  MouseY     := 0;  MouseKeys  := {};
+  Socket   := 0;
+  SendOut  := 0;  SendHeader  := 0;  ReceiveLen := 0;  ReceiveOut := 0;
+  EventOut := 0;  EventId     := 0;  EventOp    := 0;  EventSize  := 0;
+  MouseX   := 0;  MouseY      := 0;  MouseKeys  := {};
+  ShmFd    := 0;  ShmPoolData := 0;
 
-  SurfaceConfigured := FALSE;
-  FrameRequested    := FALSE;
-  Dirtybottom       := 0;
-  Dirtytop          := Height;
-  Shutdown          := FALSE;
+  Display    := 1;  LatestId      := 1;
+  WlRegistry := 0;  WlShm         := 0;  WlShmPool    := 0;
+  WlBuffer   := 0;  XdgWmBase     := 0;  XdgToplevel  := 0;
+  XdgSurface := 0;  WlSurface     := 0;  WlCompositor := 0;
+  WlSeat     := 0;  WlOutput      := 0;  WlPointer    := 0;
+  WlKeyboard := 0;  FrameCallback := 0;
 
-  BitmapAddress     := SYSTEM.ADR(Bits);
+  Serial            := 0;      Shutdown       := FALSE;
+  SurfaceConfigured := FALSE;  FrameRequested := FALSE;
+  MouseX            := 0;      MouseY         := 0;
+  MouseKeys         := {};     KeyFull        := FALSE;
+  KeyIn             := 0;      KeyOut         := 0;
+  Dirtybottom       := 0;      Dirtytop       := Height;
+
+  BitmapAddress := SYSTEM.ADR(Bits);
   H.ZeroFill(Bits);
 
   Connect;
 
   CreateSharedMemoryFile;
 
-  (*Trigger rigistry load*)
+  (*Trigger registry load*)
   WlRegistry := AllocId();
-  RHeader(Display, 1);  R32(WlRegistry);
+  RHeader(Display, 1);  R32(WlRegistry);  SetHeaderSize;
   (*ws("Registered global ");  wi(WlRegistry);  wsn(" as WlRegistry.");*)
 
   (*Process events until registration complete*)
-  WHILE (WlCompositor = 0) OR (WlShm = 0) OR (XdgWmBase = 0) DO
+  WHILE NextWaylandEventReady()
+  OR    (WlCompositor = 0)
+  OR    (WlShm = 0)
+  OR    (XdgWmBase = 0) DO
     NextWaylandEvent;  HandleWaylandEvent;
   END;
 
+  wsn("*1*");
+
   (*Create compositor surface and make it the toplevel xdg surface*)
   WlSurface := AllocId();
-  RHeader(WlCompositor, 0(*Create surface*));  R32(WlSurface);
+  RHeader(WlCompositor, 0(*Create surface*));  R32(WlSurface);  SetHeaderSize;
   (*ws("Registered global ");  wi(WlSurface);  wsn(" as WlSurface.");*)
 
   XdgSurface := AllocId();
-  RHeader(XdgWmBase, 2(*GetSurface*));  R32(XdgSurface);  R32(WlSurface);
+  RHeader(XdgWmBase, 2(*GetSurface*));  R32(XdgSurface);  R32(WlSurface);  SetHeaderSize;
   (*ws("Registered global ");  wi(XdgSurface);  wsn(" as XdgSurface.");*)
 
   XdgToplevel := AllocId();
-  RHeader(XdgSurface, 1(*GetToplevel*));  R32(XdgToplevel);
+  RHeader(XdgSurface, 1(*GetToplevel*));  R32(XdgToplevel);  SetHeaderSize;
   (*ws("Registered global ");  wi(XdgToplevel);  wsn(" as XdgToplevel.");*)
 
-  RHeader(WlSurface, 6);      (*6 = Commit surface*)
+  wsn("*2*");
+
+  RHeader(WlSurface, 6);      (*6 = Commit surface*)  SetHeaderSize;
+
+  wsn("*3*");
 
   (*Process events until surface configured*)
-  WHILE ~SurfaceConfigured DO NextWaylandEvent();  HandleWaylandEvent() END;
+  WHILE ~SurfaceConfigured DO NextWaylandEvent(); HandleWaylandEvent() END;
   (*wsn("** surface configured **");*)
 
   (*Pass shared memory to Wayland*)
@@ -953,25 +1172,25 @@ BEGIN
 
   WlBuffer := AllocId();
   RHeader(WlShmPool, 0(*CreateBuffer*));  R32(WlBuffer);  R32(0);
-  R32(Width);  R32(Height);  R32(Width * 4);  R32(1(*xrgb8888*));
+  R32(Width);  R32(Height);  R32(Width * 4);  R32(1(*xrgb8888*));  SetHeaderSize;
   (*ws("Registered global ");  wi(WlBuffer);  wsn(" as WlBuffer.");*)
 
   (*Render and commit initial surface*)
-  RHeader(WlSurface, 1(*attach*));  R32(WlBuffer);  R32(0);  R32(0);
-  RHeader(WlSurface, 9);  R32(0);  R32(0);  R32(Width);  R32(Height);  (*9 = damage buffer*)
+  RHeader(WlSurface, 1(*attach*));  R32(WlBuffer);  R32(0);  R32(0);  SetHeaderSize;
+  RHeader(WlSurface, 9);  R32(0);  R32(0);  R32(Width);  R32(Height);  (*9 = damage buffer*)  SetHeaderSize;
   FrameCallback := AllocId();
-  RHeader(WlSurface, 3(*frame*));  R32(FrameCallback);
+  RHeader(WlSurface, 3(*frame*));  R32(FrameCallback);  SetHeaderSize;
   (*ws("Registered global ");  wi(FrameCallback);  wsn(" as FrameCallback.");*)
-  RHeader(WlSurface, 6);  (*6 = commit*)
+  RHeader(WlSurface, 6);  (*6 = commit*)  SetHeaderSize;
   WHILE ~FrameRequested DO NextWaylandEvent;  HandleWaylandEvent END;
 
   (*Render and commit again - WSL needs this, not sure why, maybe priming double buffering?*)
   FrameRequested := FALSE;
-  RHeader(WlSurface, 1(*attach*));  R32(WlBuffer);  R32(0);  R32(0);
-  RHeader(WlSurface, 9); R32(0); R32(0); R32(Width); R32(Height);  (*9 = damage buffer*)
-  RHeader(WlSurface, 3(*frame*));  R32(FrameCallback);
-  RHeader(WlSurface, 6);  (*6 = commit*)
+  RHeader(WlSurface, 1(*attach*));  R32(WlBuffer);  R32(0);  R32(0);  SetHeaderSize;
+  RHeader(WlSurface, 9); R32(0); R32(0); R32(Width); R32(Height);  (*9 = damage buffer*)  SetHeaderSize;
+  RHeader(WlSurface, 3(*frame*));  R32(FrameCallback);  SetHeaderSize;
+  RHeader(WlSurface, 6);  (*6 = commit*)  SetHeaderSize;
   WHILE ~FrameRequested DO NextWaylandEvent;  HandleWaylandEvent END;
 
-  RHeader(XdgToplevel, 2 (*set title*));  RString("Oberon");
+  RHeader(XdgToplevel, 2 (*set title*));  RString("Oberon");  SetHeaderSize;
 END Gui.
