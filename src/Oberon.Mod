@@ -330,9 +330,7 @@ BEGIN
     mod := Modules.Root;
     start := H.Ticks();
     WHILE mod # NIL DO
-      IF mod.name[0] # 0X THEN
-        Kernel.Mark(ORD(mod) + mod.ptr)
-      END;
+      IF mod.name[0] # 0X THEN Kernel.Mark(ORD(mod) + mod.ptr) END;
       mod := mod.next
     END;
     (*LED(23H);*)
@@ -451,10 +449,10 @@ BEGIN
   Loop
 END Reset;
 
-BEGIN Texts.OpenWriter(W);
-  User[0] := 0X;
+BEGIN User[0] := 0X;
   Arrow.Fade := FlipArrow; Arrow.Draw := FlipArrow;
   Star.Fade := FlipStar; Star.Draw := FlipStar;
+  Texts.OpenWriter(W);
   OpenCursor(Mouse); OpenCursor(Pointer);
 
   DW := Display.Width; DH := Viewers.DH; CL := DW;

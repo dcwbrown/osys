@@ -10,8 +10,8 @@ CONST
   KeyBufSize          = 16;
   ReceiveBufferLength = 4096;
   BitReverse*         = FALSE;
-  Foreground          = 0D0D0D0H;  (*0FFFFFFH;*)
-  Background          = 0101010H;  (*0;*)
+  Foreground          = 0D0D0D0H;  (*0FFFFFFH*)
+  Background          = 0101010H;  (*0*)
 
 VAR
   Trace:         BOOLEAN;
@@ -90,7 +90,6 @@ PROCEDURE #1   syswrite       (fd,     adr,     len:      INTEGER): INTEGER;
 PROCEDURE #2   sysopen        (name,   flags,   mode:     INTEGER): INTEGER;
 PROCEDURE #7   syspoll        (fds,    nfds,    timeout:  INTEGER): INTEGER;
 PROCEDURE #9   sysmmap        (adr,    len,     prot, flags, file, offset: INTEGER): INTEGER;
-PROCEDURE #16  sysioctl       (fd,     cmd,     arg:      INTEGER): INTEGER;
 PROCEDURE #41  syssocket      (domain, type,    protocol: INTEGER): INTEGER;
 PROCEDURE #46  syssendmsg     (fd,     msg,     flags:    INTEGER): INTEGER;
 PROCEDURE #42  sysconnect     (fd,     sockadr, socklen:  INTEGER): INTEGER;
@@ -106,9 +105,9 @@ PROCEDURE wn; BEGIN Texts.WriteLn(W); Texts.Append(Texts.Log, W.buf) END wn;
 PROCEDURE wc (c: CHAR);          BEGIN Texts.Write(W, c)           END wc;
 PROCEDURE ws (s: ARRAY OF CHAR); BEGIN Texts.WriteString(W, s)     END ws;
 PROCEDURE wsn(s: ARRAY OF CHAR); BEGIN Texts.WriteString(W, s); wn END wsn;
-PROCEDURE wh (i: INTEGER);       BEGIN Texts.WriteHex(W, i)        END wh;
 PROCEDURE wi (i: INTEGER);       BEGIN Texts.WriteInt(W, i, 1)     END wi;
 PROCEDURE wir(i, n: INTEGER);    BEGIN Texts.WriteInt(W, i, n)     END wir;
+PROCEDURE wh (i: INTEGER);       BEGIN Texts.WriteHex(W, i)        END wh;
 *)
 
 PROCEDURE wn;                          BEGIN H.wn            END wn;
@@ -182,8 +181,8 @@ CONST
   AFUNIX     = 1;
   SOCKSTREAM = 1;
 VAR
-  path: ARRAY 260  OF CHAR;
-  disp: ARRAY 260  OF CHAR;
+  path: ARRAY 260 OF CHAR;
+  disp: ARRAY 260 OF CHAR;
   addr: ARRAY 200 OF BYTE;  (*struct sockaddr_un*)
   len:  INTEGER;
   rv:   INTEGER;
@@ -206,23 +205,23 @@ END Connect;
 
 PROCEDURE wid(id: INTEGER);
 BEGIN
-  IF    id = Display         THEN ws("Display")
-  ELSIF id = WlRegistry      THEN ws("WlRegistry")
-  ELSIF id = WlShm           THEN ws("WlShm")
-  ELSIF id = WlShmPool       THEN ws("WlShmPool")
-  ELSIF id = WlBuffer1       THEN ws("WlBuffer1")
-  ELSIF id = WlBuffer2       THEN ws("WlBuffer2")
-  ELSIF id = XdgWmBase       THEN ws("XdgWmBase")
-  ELSIF id = XdgToplevel     THEN ws("XdgToplevel")
-  ELSIF id = XdgSurface      THEN ws("XdgSurface")
-  ELSIF id = WlSurface       THEN ws("WlSurface")
-  ELSIF id = WlCompositor    THEN ws("WlCompositor")
-  ELSIF id = WlSeat          THEN ws("WlSeat")
-  ELSIF id = WlOutput        THEN ws("WlOutput")
-  ELSIF id = WlPointer       THEN ws("WlPointer")
-  ELSIF id = WlKeyboard      THEN ws("WlKeyboard")
-  ELSIF id = FrameCallback   THEN ws("FrameCallback")
-  ELSIF id = SyncCallback    THEN ws("SyncCallback")
+  IF    id = Display       THEN ws("Display")
+  ELSIF id = WlRegistry    THEN ws("WlRegistry")
+  ELSIF id = WlShm         THEN ws("WlShm")
+  ELSIF id = WlShmPool     THEN ws("WlShmPool")
+  ELSIF id = WlBuffer1     THEN ws("WlBuffer1")
+  ELSIF id = WlBuffer2     THEN ws("WlBuffer2")
+  ELSIF id = XdgWmBase     THEN ws("XdgWmBase")
+  ELSIF id = XdgToplevel   THEN ws("XdgToplevel")
+  ELSIF id = XdgSurface    THEN ws("XdgSurface")
+  ELSIF id = WlSurface     THEN ws("WlSurface")
+  ELSIF id = WlCompositor  THEN ws("WlCompositor")
+  ELSIF id = WlSeat        THEN ws("WlSeat")
+  ELSIF id = WlOutput      THEN ws("WlOutput")
+  ELSIF id = WlPointer     THEN ws("WlPointer")
+  ELSIF id = WlKeyboard    THEN ws("WlKeyboard")
+  ELSIF id = FrameCallback THEN ws("FrameCallback")
+  ELSIF id = SyncCallback  THEN ws("SyncCallback")
   ELSE ws("??")
   END;
   ws("@");  wi(id)
@@ -278,27 +277,27 @@ VAR fmt: ARRAY 20 OF CHAR;
 BEGIN
   fmt := "";
   wid(id);  ws(".");
-  IF    (id = Display)         & (op = 0) THEN ws("Sync");          fmt := "i"
-  ELSIF (id = Display)         & (op = 1) THEN ws("GetRegistry");   fmt := "i"
-  ELSIF (id = WlRegistry)      & (op = 0) THEN ws("Bind");          fmt := "isii"
-  ELSIF (id = WlCompositor)    & (op = 0) THEN ws("CreateSurface"); fmt := "i"
-  ELSIF (id = WlSurface)       & (op = 1) THEN ws("Attach");        fmt := "iii"
-  ELSIF (id = WlSurface)       & (op = 3) THEN ws("Frame");         fmt := "i"
-  ELSIF (id = WlSurface)       & (op = 6) THEN ws("Commit");        fmt := ""
-  ELSIF (id = WlSurface)       & (op = 9) THEN ws("DamageBuffer");  fmt := "iiii"
-  ELSIF (id = XdgWmBase)       & (op = 2) THEN ws("GetSurface");    fmt := "ii"
-  ELSIF (id = XdgSurface)      & (op = 1) THEN ws("GetToplevel");   fmt := "i"
-  ELSIF (id = WlSeat)          & (op = 0) THEN ws("GetPointer");    fmt := "i"
-  ELSIF (id = WlSeat)          & (op = 1) THEN ws("GetKeyboard");   fmt := "i"
-  ELSIF (id = XdgSurface)      & (op = 4) THEN ws("AckConfigure");  fmt := "i"
-  ELSIF (id = WlShmPool)       & (op = 0) THEN ws("CreateBuffer");  fmt := "iiiiih"
-  ELSIF (id = WlShmPool)       & (op = 1) THEN ws("Destroy");       fmt := ""
-  ELSIF (id = WlPointer)       & (op = 0) THEN ws("SetCursor");     fmt := "iiii"
-  ELSIF (id = XdgWmBase)       & (op = 3) THEN ws("Pong");          fmt := "i"
-  ELSIF (id = XdgToplevel)     & (op = 2) THEN ws("SetTitle");      fmt := "s"
-  ELSIF (id = WlBuffer1)       & (op = 0) THEN ws("Destroy");       fmt := ""
-  ELSIF (id = WlBuffer2)       & (op = 0) THEN ws("Destroy");       fmt := ""
-  ELSIF (id = WlShm)           & (op = 0) THEN ws("CreatePool");    fmt := "ii"
+  IF    (id = Display)      & (op = 0) THEN ws("Sync");          fmt := "i"
+  ELSIF (id = Display)      & (op = 1) THEN ws("GetRegistry");   fmt := "i"
+  ELSIF (id = WlRegistry)   & (op = 0) THEN ws("Bind");          fmt := "isii"
+  ELSIF (id = WlCompositor) & (op = 0) THEN ws("CreateSurface"); fmt := "i"
+  ELSIF (id = WlSurface)    & (op = 1) THEN ws("Attach");        fmt := "iii"
+  ELSIF (id = WlSurface)    & (op = 3) THEN ws("Frame");         fmt := "i"
+  ELSIF (id = WlSurface)    & (op = 6) THEN ws("Commit");        fmt := ""
+  ELSIF (id = WlSurface)    & (op = 9) THEN ws("DamageBuffer");  fmt := "iiii"
+  ELSIF (id = XdgWmBase)    & (op = 2) THEN ws("GetSurface");    fmt := "ii"
+  ELSIF (id = XdgSurface)   & (op = 1) THEN ws("GetToplevel");   fmt := "i"
+  ELSIF (id = WlSeat)       & (op = 0) THEN ws("GetPointer");    fmt := "i"
+  ELSIF (id = WlSeat)       & (op = 1) THEN ws("GetKeyboard");   fmt := "i"
+  ELSIF (id = XdgSurface)   & (op = 4) THEN ws("AckConfigure");  fmt := "i"
+  ELSIF (id = WlShmPool)    & (op = 0) THEN ws("CreateBuffer");  fmt := "iiiiih"
+  ELSIF (id = WlShmPool)    & (op = 1) THEN ws("Destroy");       fmt := ""
+  ELSIF (id = WlPointer)    & (op = 0) THEN ws("SetCursor");     fmt := "iiii"
+  ELSIF (id = XdgWmBase)    & (op = 3) THEN ws("Pong");          fmt := "i"
+  ELSIF (id = XdgToplevel)  & (op = 2) THEN ws("SetTitle");      fmt := "s"
+  ELSIF (id = WlBuffer1)    & (op = 0) THEN ws("Destroy");       fmt := ""
+  ELSIF (id = WlBuffer2)    & (op = 0) THEN ws("Destroy");       fmt := ""
+  ELSIF (id = WlShm)        & (op = 0) THEN ws("CreatePool");    fmt := "ii"
   ELSE ws("?");  wi(op);  ws("?")
   END;
   IF fmt # "" THEN wfmt(fmt, adr, size) END;
@@ -564,51 +563,29 @@ END LoadReceiveBuffer;
 
 
 PROCEDURE NextWaylandEvent;  (*Position buffer to next event, reloading if necessary*)
-VAR eout, rout, size: INTEGER;
 BEGIN
-  eout := EventOut;  rout := ReceiveOut;  size := EventSize;
+  ASSERT(   (ReceiveLen = 0) & (EventOut = 0) & (EventSize = 0)        (*initially*)
+         OR (EventSize >= 8) & (EventOut + EventSize <= ReceiveLen));  (*complete event present*)
 
-  ASSERT(   (ReceiveLen = 0) & (eout = 0) & (size = 0)      (*initially*)
-         OR (size >= 8) & (eout + size <= ReceiveLen));  (*complete event present*)
-
-  IF eout + size # rout THEN
+  IF EventOut + EventSize # ReceiveOut THEN
     ws("** Event ");  wid(EventId);
     ws(", op ");  wi(EventOp);
-    ws(" incompletely processed, eout ");  wi(eout);
-    ws(", size ");  wi(size);
-    ws(", eout+size ");  wi(eout+size);
-    ws(", rout ");  wi(rout);  wsn(".");
+    ws(" incompletely processed, EventOut ");  wi(EventOut);
+    ws(", EventSize ");  wi(EventSize);
+    ws(", EventOut+EventSize ");  wi(EventOut+EventSize);
+    ws(", ReceiveOut ");  wi(ReceiveOut);  wsn(".");
   END;
 
   INC(EventOut, EventSize);  (*Advance over current event (if any)*)
 
-  IF EventOut + 8 > ReceiveLen THEN LoadReceiveBuffer
+  IF EventOut + 8 > ReceiveLen THEN
+    LoadReceiveBuffer
   ELSE
     ReceiveOut := EventOut;
-    Rcv32(EventId);
-    Rcv16(EventOp);
-    Rcv16(EventSize);
+    Rcv32(EventId);  Rcv16(EventOp);  Rcv16(EventSize);
     IF EventOut + EventSize > ReceiveLen THEN LoadReceiveBuffer END
   END
 END NextWaylandEvent;
-
-
-PROCEDURE NextWaylandEventReady(): BOOLEAN;
-CONST
-  FIONREAD = 541BH;  (*asm-generic/ioctls.h: #define FIONREAD 0x541B*)
-VAR
-  ready: BOOLEAN;
-  count: SYSTEM.INT32;
-BEGIN
-  ready := EventOut + EventSize < ReceiveLen;
-  IF ~ready THEN
-    SendFlush;
-    IF sysioctl(Socket, FIONREAD, SYSTEM.ADR(count)) < 0 THEN
-      Fail("Could not get pending ready byte count on Wayland socket.");
-    END;
-    ready := count > 0
-  END
-RETURN ready END NextWaylandEventReady;
 
 
 (* ----------------------------- Shared memory ------------------------------ *)
@@ -637,7 +614,7 @@ BEGIN
   (* Create shared memory file handle under /dev/shm *)
   ASSERT(sysclockgettime(0, SYSTEM.ADR(tv)) = 0);
 
-  fname := "/dev/shm/wayland-test-";
+  fname := "/dev/shm/wayland-oberon-";
   REPEAT
     H.IntToHex(tv.sec,  num);  H.Append(num, fname);
     H.IntToHex(tv.nsec, num);  H.Append(num, fname);
@@ -675,57 +652,62 @@ END AllocId;
 PROCEDURE DeleteId(id: INTEGER);
 BEGIN
   (*ws("Deleteing id ");  wid(id);  wsn(".");*)
-  IF    id = Display         THEN Display       := 0
-  ELSIF id = WlRegistry      THEN WlRegistry    := 0
-  ELSIF id = WlShm           THEN WlShm         := 0
-  ELSIF id = WlShmPool       THEN WlShmPool     := 0
-  (* BUffers are managed via buffern.Release
-  ELSIF id = WlBuffer1       THEN WlBuffer1     := 0
-  ELSIF id = WlBuffer2       THEN WlBuffer2     := 0
-  *)
-  ELSIF id = XdgWmBase       THEN XdgWmBase     := 0
-  ELSIF id = XdgToplevel     THEN XdgToplevel   := 0
-  ELSIF id = XdgSurface      THEN XdgSurface    := 0
-  ELSIF id = WlSurface       THEN WlSurface     := 0
-  ELSIF id = WlCompositor    THEN WlCompositor  := 0
-  ELSIF id = WlSeat          THEN WlSeat        := 0
-  ELSIF id = WlOutput        THEN WlOutput      := 0
-  ELSIF id = WlPointer       THEN WlPointer     := 0
-  ELSIF id = WlKeyboard      THEN WlKeyboard    := 0
-  ELSIF id = FrameCallback   THEN FrameCallback := 0
-  ELSIF id = SyncCallback    THEN SyncCallback  := 0
+  IF (id # WlBuffer1) & (id # WlBuffer2) THEN  (*buffers are managed via bufferN.Release*)
+    IF    id = Display       THEN Display       := 0
+    ELSIF id = WlRegistry    THEN WlRegistry    := 0
+    ELSIF id = WlShm         THEN WlShm         := 0
+    ELSIF id = WlShmPool     THEN WlShmPool     := 0
+    ELSIF id = XdgWmBase     THEN XdgWmBase     := 0
+    ELSIF id = XdgToplevel   THEN XdgToplevel   := 0
+    ELSIF id = XdgSurface    THEN XdgSurface    := 0
+    ELSIF id = WlSurface     THEN WlSurface     := 0
+    ELSIF id = WlCompositor  THEN WlCompositor  := 0
+    ELSIF id = WlSeat        THEN WlSeat        := 0
+    ELSIF id = WlOutput      THEN WlOutput      := 0
+    ELSIF id = WlPointer     THEN WlPointer     := 0
+    ELSIF id = WlKeyboard    THEN WlKeyboard    := 0
+    ELSIF id = FrameCallback THEN FrameCallback := 0
+    ELSIF id = SyncCallback  THEN SyncCallback  := 0
+    END;
+    IF DeletedId # 0 THEN ws("DeleteId losing id ");  wid(DeletedId);  wsn(".") END;
+    DeletedId := id
   END;
-  DeletedId := id;
 END DeleteId;
 
 
 (* ---------------------------- Window painting ----------------------------- *)
 
-PROCEDURE FG(adr: INTEGER);
-BEGIN SYSTEM.PUT(adr, SYSTEM.VAL(SYSTEM.CARD32, Foreground)) END FG;
-
-PROCEDURE BG(adr: INTEGER);
-BEGIN SYSTEM.PUT(adr, SYSTEM.VAL(SYSTEM.CARD32, Background)) END BG;
+PROCEDURE PaintPixel(adr, pixel: INTEGER);
+BEGIN
+  IF pixel = 1 THEN
+    SYSTEM.PUT(adr, SYSTEM.VAL(SYSTEM.CARD32, Foreground))
+  ELSE
+    SYSTEM.PUT(adr, SYSTEM.VAL(SYSTEM.CARD32, Background))
+  END
+END PaintPixel;
 
 PROCEDURE PaintRow(y: INTEGER);
 VAR
   src, dst, x: INTEGER;
-  buf:         BYTE;
+  by:          BYTE;
   left, width: INTEGER;
 BEGIN  ASSERT(Width MOD 8 = 0);
-  left  := DirtyLeft DIV 8;
+  left  := DirtyLeft DIV 8;  (*left side in bytes*)
   width := ((DirtyRight + 7) DIV 8 - left) * 8;
-  src := SYSTEM.ADR(Bits[y*Stride + left]);   (*start of row in Oberon bitmap*)
-  dst := ShmPoolData + (Height - 1 - y) * Width * 4 + left * 32;  (*start of row in Wayland bitmap*)
+  src   := SYSTEM.ADR(Bits[y*Stride + left]);   (*left of row in Oberon bitmap*)
+  dst   := ShmPoolData + (Height - 1 - y) * Width * 4 + left * 32;  (*left of row in Wayland bitmap*)
   x := 0;
   WHILE x < width DO
-    IF x MOD 8 = 0 THEN
-      SYSTEM.GET(src, buf); INC(src)
-    ELSE
-      buf := buf DIV 2
-    END;
-    IF buf MOD 2 = 0 THEN BG(dst) ELSE FG(dst) END;
-    INC(x);  INC(dst, 4)
+    SYSTEM.GET(src, by);  INC(src);
+    PaintPixel(dst,      by         MOD 2);
+    PaintPixel(dst + 4,  by DIV 2   MOD 2);
+    PaintPixel(dst + 8,  by DIV 4   MOD 2);
+    PaintPixel(dst + 12, by DIV 8   MOD 2);
+    PaintPixel(dst + 16, by DIV 16  MOD 2);
+    PaintPixel(dst + 20, by DIV 32  MOD 2);
+    PaintPixel(dst + 24, by DIV 64  MOD 2);
+    PaintPixel(dst + 28, by DIV 128 MOD 2);
+    INC(x, 8);  INC(dst, 32)
   END
 END PaintRow;
 
@@ -827,7 +809,6 @@ BEGIN
 
     SendHdr(WlPointer, 0(*SetCursor*));
     S32(serial);  S32(0);  S32(0);  S32(0);  (*set null pointer surface*)
-    FixupHeaderSize;
 
   ELSIF EventOp = 1(*leave*) THEN
 
@@ -971,18 +952,19 @@ BEGIN
   ELSIF ((EventId = WlBuffer1) OR (EventId = WlBuffer2))
   &     (EventOp = 0(*Release*)) THEN
 
+    IF ReleasedBuffer # 0 THEN
+      ws("Release buffer losing id ");  wi(ReleasedBuffer);  wsn(".")
+    END;
     ReleasedBuffer := EventId;
     SendHdr(EventId, 0(*Destroy*));
 
   ELSIF EventId = SyncCallback THEN
 
-    Rcv32(u);
-    Synced := TRUE
+    Rcv32(u);  Synced := TRUE
 
   ELSIF (EventId = XdgWmBase) & (EventOp = 0(*ping*)) THEN
 
-    Rcv32(serial);
-    SendHdr(XdgWmBase, 3(*pong*));  S32(serial);
+    Rcv32(serial);  SendHdr(XdgWmBase, 3(*pong*));  S32(serial);
 
   ELSIF (EventId = XdgToplevel) & (EventOp = 1) THEN Shutdown := TRUE
 
@@ -1065,54 +1047,44 @@ PROCEDURE Quit*; BEGIN Shutdown := TRUE END Quit;
 
 (* ----------------------------- Event handling ----------------------------- *)
 
-PROCEDURE PollWaylandEvent(timeout: INTEGER): BOOLEAN;  (*returns whether event ready*)
+
+PROCEDURE NextWaylandEventReady(waittimeout: INTEGER): BOOLEAN;
 VAR
-  res: BOOLEAN;
+  ready: BOOLEAN;
   pollfd: RECORD
     fd:      SYSTEM.INT32;
     events:  SYSTEM.CARD16;
     revents: SYSTEM.CARD16;
   END;
 BEGIN
-  SendFlush;
-  res := NextWaylandEventReady();
-  IF ~res THEN
+  ready := EventOut + EventSize < ReceiveLen;
+  IF ~ready THEN
+    SendFlush;
     pollfd.fd      := Socket;
     pollfd.events  := 1;   (* POLLIN *)
     pollfd.revents := 0;
-    res := syspoll(SYSTEM.ADR(pollfd), 1, timeout) # 0
+    ready := syspoll(SYSTEM.ADR(pollfd), 1, waittimeout) # 0
   END
-RETURN res END PollWaylandEvent;
+RETURN ready END NextWaylandEventReady;
 
 
-PROCEDURE ProcessOneEvent (): INTEGER;  (* 0 - none available, 1 - processed *)
-VAR res: INTEGER;
-BEGIN res := 0;
-  IF NextWaylandEventReady() THEN
-    res := 1;
-    NextWaylandEvent;  HandleWaylandEvent
-  ELSIF (DirtyBottom < Height) & (ReleasedBuffer # 0) THEN
-    res := 1;
-    PaintWindow;
-    WHILE NextWaylandEventReady() & (ReleasedBuffer = 0) DO
-      NextWaylandEvent;  HandleWaylandEvent
-    END;
-  END
-RETURN res END ProcessOneEvent;
+PROCEDURE ProcessWaylandEvent;
+BEGIN NextWaylandEvent; HandleWaylandEvent END ProcessWaylandEvent;
 
 
 PROCEDURE ProcessAllPendingEvents;
 BEGIN
-  SendFlush;
-  WHILE ProcessOneEvent() # 0 DO END
+  IF (DirtyBottom < Height) THEN
+    WHILE ReleasedBuffer = 0 DO ProcessWaylandEvent END;
+    PaintWindow
+  END;
+  WHILE NextWaylandEventReady(0) DO ProcessWaylandEvent END;
 END ProcessAllPendingEvents;
 
 
-PROCEDURE WaitMsgOrTime*(time: INTEGER);  (* Waits for time (ms) OR message in queue *)
-BEGIN
-  SendFlush;
-  IF Shutdown OR (DirtyBottom < Height) OR PollWaylandEvent(time) THEN END
-END WaitMsgOrTime;
+PROCEDURE WaitMsgOrTime*(time: INTEGER);  (*waits for time (ms) OR message in queue*)
+VAR ready: BOOLEAN;
+BEGIN ready := NextWaylandEventReady(time) END WaitMsgOrTime;
 
 
 (* ----------------- keyboard and mouse hardware emulation ------------------ *)
@@ -1280,7 +1252,7 @@ BEGIN
   AllocId(SyncCallback);  SendHdr(Display, 0(*Sync*));         S32(SyncCallback);
 
   (*Process events until registration complete*)
-  WHILE NextWaylandEventReady() OR ~Synced DO
+  WHILE NextWaylandEventReady(0) OR ~Synced DO
     NextWaylandEvent;  HandleWaylandEvent
   END;
   Synced := FALSE;
