@@ -567,16 +567,16 @@ BEGIN
   ASSERT(   (ReceiveLen = 0) & (EventOut = 0) & (EventSize = 0)        (*initially*)
          OR (EventSize >= 8) & (EventOut + EventSize <= ReceiveLen));  (*complete event present*)
 
-  IF EventOut + EventSize # ReceiveOut THEN
+  IF EventOut + EventSize # ReceiveOut THEN  (*event not fully parsed*)
     ws("** Event ");  wid(EventId);
     ws(", op ");  wi(EventOp);
-    ws(" incompletely processed, EventOut ");  wi(EventOut);
+    ws(" incompletely parsed, EventOut ");  wi(EventOut);
     ws(", EventSize ");  wi(EventSize);
     ws(", EventOut+EventSize ");  wi(EventOut+EventSize);
     ws(", ReceiveOut ");  wi(ReceiveOut);  wsn(".");
   END;
 
-  INC(EventOut, EventSize);  (*Advance over current event (if any)*)
+  INC(EventOut, EventSize);  (*advance over current event (if any)*)
 
   IF EventOut + 8 > ReceiveLen THEN
     LoadReceiveBuffer
@@ -1084,7 +1084,9 @@ END ProcessAllPendingEvents;
 
 PROCEDURE WaitMsgOrTime*(time: INTEGER);  (*waits for time (ms) OR message in queue*)
 VAR ready: BOOLEAN;
-BEGIN ready := NextWaylandEventReady(time) END WaitMsgOrTime;
+BEGIN
+  IF DirtyBottom >= Height THEN ready := NextWaylandEventReady(time) END
+END WaitMsgOrTime;
 
 
 (* ----------------- keyboard and mouse hardware emulation ------------------ *)
